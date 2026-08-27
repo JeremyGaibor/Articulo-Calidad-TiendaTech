@@ -1,0 +1,499 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{
+    geometry,
+    graphicx,
+    booktabs,
+    tabularx,
+    array,
+    float,
+    microtype,
+    csquotes,
+    xurl,
+    hyperref,
+    enumitem,
+    amsmath,
+    tikz
+}
+
+\usetikzlibrary{arrows.meta,positioning}
+
+\geometry{
+    top=2.3cm,
+    bottom=2.3cm,
+    left=2.5cm,
+    right=2.5cm
+}
+
+\setlength{\parindent}{1.2cm}
+\setlength{\parskip}{0.15cm}
+\renewcommand{\arraystretch}{1.25}
+
+\usepackage[
+    backend=biber,
+    style=ieee,
+    sorting=none
+]{biblatex}
+
+\addbibresource{referencias.bib}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=blue,
+    urlcolor=blue,
+    pdftitle={Calidad, pruebas y despliegue continuo en TiendaTech},
+    pdfauthor={Jeremy Ruperto Gaibor Rodríguez}
+}
+
+\title{
+    \textbf{
+        Calidad, pruebas y despliegue continuo en aplicaciones
+        distribuidas: una propuesta aplicada a TiendaTech
+    }
+}
+
+\author{
+    Jeremy Ruperto Gaibor Rodríguez\\
+    \small Carrera de Ingeniería de Software\\
+    \small Universidad Técnica Estatal de Quevedo\\
+    \small Quevedo, Ecuador
+}
+
+\date{2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+El desarrollo de una aplicación distribuida no termina cuando sus servicios
+funcionan de manera individual. También es necesario comprobar la comunicación
+entre componentes, la seguridad, la persistencia y el comportamiento del
+sistema después del despliegue. En este artículo se plantea una estrategia de
+calidad y pruebas para TiendaTech, un proyecto académico de comercio electrónico
+desarrollado mediante microservicios Java con Spring Boot, API Gateway,
+PostgreSQL y contenedores Docker. Se realizó una revisión de publicaciones
+académicas desde 2020 y se relacionaron sus recomendaciones con la arquitectura
+del proyecto. La propuesta incluye pruebas unitarias, de integración, de
+contrato, de seguridad, de extremo a extremo y de carga. Además, se definen
+métricas relacionadas con ISO/IEC 25010, una canalización de integración
+continua con GitHub Actions y un esquema inicial de observabilidad. El análisis
+muestra que los puntos que requieren mayor atención son los contratos REST, la
+coordinación entre pedidos e inventario y la validación JWT realizada en el
+gateway. Se concluye que la automatización debe incorporarse gradualmente,
+comenzando por los recorridos con mayor impacto para el proyecto.
+\end{abstract}
+
+\noindent\textbf{Palabras clave:}
+aplicaciones distribuidas, microservicios, pruebas de software,
+ISO/IEC 25010, CI/CD, observabilidad.
+
+\section{Introducción}
+
+La arquitectura de microservicios permite separar una aplicación en servicios
+relacionados con capacidades concretas del negocio. Esta separación puede
+facilitar el mantenimiento y el despliegue independiente, pero también aumenta
+la cantidad de comunicaciones remotas, contratos y configuraciones que deben
+ser controladas. La disponibilidad, seguridad, eficiencia y mantenibilidad se
+encuentran entre los atributos más analizados al evaluar este tipo de
+arquitecturas \cite{li2021,waseem2021}.
+
+En una aplicación distribuida no es suficiente comprobar que cada servicio
+inicie o responda por separado. Una operación puede funcionar correctamente en
+un microservicio y fallar cuando necesita acceder a PostgreSQL, validar un token
+o consumir la respuesta de otro componente. Por esta razón, las pruebas deben
+cubrir tanto las reglas internas como las relaciones que se producen entre
+servicios \cite{giamattei2024testing,deangelis2023}.
+
+TiendaTech es un proyecto académico orientado a la venta de componentes de
+computadora y al armado de equipos. Su backend contiene servicios para usuarios,
+productos, inventario, pedidos, órdenes a proveedores y ventas. Los servicios
+Java fueron desarrollados con Spring Boot y organizados en las capas de
+presentación, aplicación, dominio e infraestructura. El proyecto también
+utiliza un API Gateway, PostgreSQL, JWT y contenedores Docker.
+
+La estructura del proyecto permite analizar problemas que no aparecen con la
+misma intensidad en una aplicación centralizada. Por ejemplo, un cambio en la
+respuesta de inventario puede afectar al servicio de pedidos, mientras que una
+configuración incorrecta del gateway puede impedir el acceso a varias rutas.
+La integración continua ayuda a detectar este tipo de regresiones antes de
+llevarlas al entorno de ejecución \cite{mishra2020,alnafessah2021}.
+
+El objetivo de este artículo es proponer una estrategia de calidad, pruebas,
+integración continua y observabilidad aplicable a TiendaTech. La pregunta que
+guía el trabajo es la siguiente:
+
+\begin{quote}
+\textit{¿Cómo pueden combinarse los niveles de prueba, las métricas de calidad
+y la automatización para reducir los riesgos técnicos de TiendaTech?}
+\end{quote}
+
+\section{Metodología}
+
+El trabajo siguió un enfoque documental, descriptivo y aplicado. Primero se
+revisaron publicaciones sobre microservicios, pruebas, DevOps, seguridad y
+observabilidad. Se consideraron trabajos publicados desde 2020 y se priorizaron
+fuentes académicas que contaran con DOI verificable
+\cite{li2021,mishra2020}.
+
+Después se identificaron los componentes principales de TiendaTech y los
+riesgos asociados con su funcionamiento. Se consideraron el API Gateway, los
+servicios Spring Boot, los contratos REST, PostgreSQL, la autenticación JWT y
+los contenedores Docker. Finalmente, se relacionó cada riesgo con un tipo de
+prueba y una métrica de calidad
+\cite{waseem2021,alnafessah2021}.
+
+El artículo presenta una propuesta que puede ser implementada y evaluada en el
+proyecto. No se incluyen porcentajes de cobertura, disponibilidad o latencia
+que todavía no hayan sido medidos. Los indicadores definidos servirán para
+obtener estos resultados en pruebas posteriores.
+
+\section{Pruebas en aplicaciones distribuidas}
+
+\subsection{Pruebas unitarias}
+
+Las pruebas unitarias comprueban clases, funciones y reglas de negocio sin
+necesidad de levantar toda la aplicación. En TiendaTech pueden emplearse para
+validar cantidades, calcular el valor de una venta, comprobar roles o impedir
+una transición inválida en el estado de un pedido. Su rapidez permite
+ejecutarlas cada vez que se incorpora un cambio
+\cite{waseem2021,giamattei2024testing}.
+
+A pesar de su utilidad, estas pruebas no comprueban automáticamente las
+consultas SQL, la serialización JSON o las comunicaciones HTTP. Un servicio
+podría aprobar todas sus pruebas unitarias y aun así fallar por una columna
+incorrecta, una variable de entorno ausente o un cambio en la respuesta de otro
+servicio \cite{giamattei2024testing,deangelis2023}.
+
+\subsection{Pruebas de integración}
+
+Las pruebas de integración incorporan elementos reales o controlados de la
+infraestructura. Por ejemplo, pueden levantar el contexto de Spring Boot,
+conectarse a una base PostgreSQL temporal y comprobar el comportamiento de los
+repositorios. De esta forma se verifican conjuntamente las capas de aplicación
+e infraestructura \cite{giamattei2024testing,waseem2021}.
+
+En el servicio de usuarios se puede registrar una cuenta y consultar
+posteriormente la información almacenada. En productos e inventario se puede
+comprobar que las actualizaciones se mantengan después de una transacción. Estas
+pruebas permiten detectar errores de SQL, configuración, conversión de datos y
+persistencia \cite{deangelis2023,giamattei2024testing}.
+
+\subsection{Pruebas de contrato}
+
+Las pruebas de contrato comprueban que un servicio proveedor mantenga la
+estructura que esperan sus consumidores. Esto incluye rutas, atributos JSON,
+tipos de datos y códigos HTTP. Son importantes porque un cambio que parece
+correcto para el proveedor puede romper a otro servicio sin producir un error
+de compilación \cite{deangelis2023,waseem2021}.
+
+Un caso de TiendaTech se encuentra en la comunicación entre pedidos e
+inventario. El servicio de pedidos necesita enviar un identificador y recibir
+información sobre la disponibilidad. Si inventario cambia el nombre o tipo de
+algún campo, la canalización debería detectar la incompatibilidad antes de
+fusionar el cambio \cite{giamattei2024testing,deangelis2023}.
+
+\subsection{Pruebas de seguridad}
+
+El API Gateway es un punto importante porque concentra el ingreso de las
+solicitudes y realiza la validación inicial del JWT. La suite de seguridad debe
+probar tokens válidos, vencidos, alterados, ausentes y con roles insuficientes.
+También debe comprobar que las rutas públicas continúen accesibles y que las
+protegidas rechacen solicitudes no autorizadas
+\cite{ponce2022,waseem2021}.
+
+La presencia de un filtro JWT no demuestra por sí sola que la seguridad sea
+correcta. Además de comprobar el token, las operaciones sensibles deben validar
+los permisos relacionados con el dominio. Esto evita depender completamente de
+una única barrera de protección
+\cite{ponce2022,li2021}.
+
+\subsection{Pruebas de extremo a extremo y carga}
+
+Las pruebas de extremo a extremo recorren un proceso completo desde el gateway
+hasta la respuesta final. En TiendaTech un caso crítico consiste en
+autenticarse, consultar un producto, verificar el inventario y registrar un
+pedido. Estas pruebas ofrecen confianza sobre la coordinación del sistema,
+aunque son más lentas que las unitarias
+\cite{waseem2021,giamattei2024testing}.
+
+Las pruebas de carga permiten analizar qué ocurre cuando aumenta el número de
+solicitudes simultáneas. Deben observarse la latencia, las solicitudes por
+segundo, el consumo de recursos y la tasa de errores. Es conveniente utilizar
+percentiles como p50 y p95, porque un promedio puede ocultar las respuestas más
+lentas \cite{brondolin2020,usman2022}.
+
+\section{Estrategia de pruebas para TiendaTech}
+
+La propuesta organiza las pruebas según su velocidad, costo y capacidad de
+detección. Las pruebas unitarias constituyen la base; las de integración,
+contrato y seguridad ocupan el nivel intermedio; y las pruebas de extremo a
+extremo y carga se reservan para recorridos críticos
+\cite{waseem2021,giamattei2024testing}.
+
+La Tabla \ref{tab:pruebas} relaciona los niveles de prueba con ejemplos
+concretos del proyecto.
+
+\begin{table}[H]
+\centering
+\caption{Estrategia de pruebas para TiendaTech}
+\label{tab:pruebas}
+\small
+
+\begin{tabularx}{\textwidth}{
+    >{\raggedright\arraybackslash}p{2.4cm}
+    >{\raggedright\arraybackslash}p{3.4cm}
+    X
+    >{\raggedright\arraybackslash}p{3.5cm}
+}
+\toprule
+\textbf{Nivel} &
+\textbf{Componente} &
+\textbf{Ejemplo aplicado} &
+\textbf{Fallo que busca detectar} \\
+\midrule
+
+Unitaria &
+Dominio y aplicación &
+Validar cantidades, totales y estados de pedidos. &
+Regla de negocio incorrecta. \\
+
+Integración &
+Servicio y PostgreSQL &
+Guardar y consultar usuarios, productos o pedidos. &
+Error de SQL, transacción o mapeo. \\
+
+Contrato &
+Interfaces REST &
+Comprobar el acuerdo entre pedidos e inventario. &
+Cambio incompatible en rutas, campos o códigos HTTP. \\
+
+Seguridad &
+API Gateway y JWT &
+Probar token válido, vencido, alterado o ausente. &
+Acceso indebido o rechazo incorrecto. \\
+
+Extremo a extremo &
+Flujo distribuido &
+Autenticarse, verificar inventario y registrar un pedido. &
+Fallo en la coordinación de varios servicios. \\
+
+Carga &
+Gateway y servicios críticos &
+Incrementar progresivamente las solicitudes concurrentes. &
+Saturación, errores y aumento de latencia. \\
+
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Métricas de calidad}
+
+ISO/IEC 25010 organiza la calidad mediante características como adecuación
+funcional, eficiencia, fiabilidad, seguridad y mantenibilidad. Para que estas
+características sean útiles deben convertirse en indicadores que puedan
+obtenerse durante las pruebas o la ejecución
+\cite{li2021,ponce2022}.
+
+Se propone calcular un índice global de calidad para TiendaTech mediante la
+Ecuación \ref{eq:calidad}:
+
+\begin{equation}
+Q_T =
+0.25F +
+0.20E +
+0.20R +
+0.25S +
+0.10M
+\label{eq:calidad}
+\end{equation}
+
+Donde \(Q_T\) representa la calidad global; \(F\), la adecuación funcional;
+\(E\), la eficiencia; \(R\), la fiabilidad; \(S\), la seguridad; y \(M\), la
+mantenibilidad. Cada dimensión debe normalizarse entre 0 y 1. La funcionalidad
+y seguridad reciben el mayor peso debido a que TiendaTech administra usuarios,
+roles y operaciones comerciales
+\cite{li2021,ponce2022}.
+
+El índice permite comparar versiones, pero no debe ocultar resultados críticos.
+Una vulnerabilidad grave debe bloquear el despliegue aunque las demás
+dimensiones obtengan puntuaciones altas. Por ello, las métricas generales deben
+acompañarse de puertas obligatorias de seguridad y funcionamiento
+\cite{alnafessah2021,li2021}.
+
+También se propone priorizar los flujos mediante la Ecuación
+\ref{eq:riesgo}:
+
+\begin{equation}
+R_f = P_f \times I_f \times D_f
+\label{eq:riesgo}
+\end{equation}
+
+En esta expresión, \(R_f\) es el riesgo del flujo; \(P_f\), la probabilidad de
+fallo; \(I_f\), su impacto; y \(D_f\), la dificultad de detección. Los factores
+pueden valorarse del 1 al 5. Un flujo con probabilidad 3, impacto 5 y dificultad
+4 obtiene un riesgo de \(3 \times 5 \times 4 = 60\)
+\cite{waseem2021,li2021}.
+
+La creación de pedidos tendría una prioridad elevada porque depende de la
+autenticación, productos, inventario, comunicación HTTP y persistencia. Una
+consulta sencilla tendría un impacto menor. Este método permite dedicar más
+pruebas a los procesos importantes y no únicamente a los componentes con mayor
+cantidad de código \cite{giamattei2024testing,waseem2021}.
+
+\section{Integración continua con GitHub Actions}
+
+La canalización propuesta debe activarse en las solicitudes de integración y
+en los cambios enviados a la rama principal. La primera etapa compila los
+servicios y verifica sus dependencias. Después se ejecutan las pruebas unitarias
+de los componentes modificados
+\cite{mishra2020,alnafessah2021}.
+
+La siguiente etapa ejecuta pruebas de integración con una base PostgreSQL
+temporal. Posteriormente se validan los contratos REST y los controles del API
+Gateway. Las imágenes Docker se construyen únicamente cuando las pruebas
+anteriores han sido aprobadas
+\cite{alnafessah2021,kumara2021}.
+
+Cada imagen debe identificarse con el hash del commit. Así puede determinarse
+qué código y resultados corresponden a una versión desplegada. Después del
+despliegue en un ambiente de pruebas deben ejecutarse comprobaciones de humo
+para verificar que el gateway y los endpoints principales respondan
+\cite{mishra2020,alnafessah2021}.
+
+La Figura \ref{fig:ciclo} presenta el ciclo propuesto para el proyecto.
+
+\begin{figure}[H]
+\centering
+
+\begin{tikzpicture}[
+    node distance=1.05cm,
+    caja/.style={
+        rectangle,
+        rounded corners,
+        draw=black,
+        fill=gray!15,
+        minimum width=6.5cm,
+        minimum height=0.75cm,
+        align=center
+    },
+    flecha/.style={
+        -{Latex[length=3mm]},
+        thick
+    }
+]
+
+\node[caja] (codigo) {Cambio en el código};
+\node[caja, below=of codigo] (unitarias)
+{Compilación y pruebas unitarias};
+\node[caja, below=of unitarias] (integracion)
+{Integración, contratos REST y seguridad JWT};
+\node[caja, below=of integracion] (imagen)
+{Construcción de la imagen Docker};
+\node[caja, below=of imagen] (despliegue)
+{Despliegue y pruebas de humo};
+\node[caja, below=of despliegue] (monitoreo)
+{Registros, métricas y trazas};
+
+\draw[flecha] (codigo) -- (unitarias);
+\draw[flecha] (unitarias) -- (integracion);
+\draw[flecha] (integracion) -- (imagen);
+\draw[flecha] (imagen) -- (despliegue);
+\draw[flecha] (despliegue) -- (monitoreo);
+
+\draw[flecha]
+(monitoreo.west) -- ++(-1.3,0)
+|- node[pos=0.25,left]{\small Retroalimentación}
+(codigo.west);
+
+\end{tikzpicture}
+
+\caption{Ciclo de calidad propuesto para TiendaTech. Elaboración propia.}
+\label{fig:ciclo}
+\end{figure}
+
+\section{Monitoreo y observabilidad}
+
+Cada solicitud puede recibir un identificador de correlación en el gateway y
+conservarlo durante su paso por los servicios. Los registros deberían incluir
+fecha, nombre del servicio, endpoint, código HTTP e identificador. No deben
+almacenarse contraseñas, tokens completos ni datos personales
+\cite{bento2021,usman2022}.
+
+Las métricas iniciales pueden incluir tasa de solicitudes, errores, duración,
+disponibilidad, conexiones a PostgreSQL y consumo de CPU y memoria. También
+debe registrarse la versión desplegada para relacionar un aumento de errores
+con un cambio específico \cite{brondolin2020,giamattei2024monitoring}.
+
+Posteriormente podrían incorporarse OpenTelemetry, Prometheus y Grafana. Estas
+herramientas se presentan como mejoras futuras y no como elementos actualmente
+implementados. Su incorporación debe responder a una necesidad real de
+diagnóstico y a la capacidad del equipo para mantenerlas
+\cite{usman2022,giamattei2024monitoring}.
+
+\section{Discusión}
+
+La revisión muestra que las pruebas unitarias no son suficientes para
+TiendaTech. Los riesgos principales aparecen en los contratos REST, la
+persistencia, la comunicación entre pedidos e inventario y la validación JWT.
+Por ello, la estrategia propuesta combina diferentes niveles de prueba en lugar
+de depender de una única suite
+\cite{waseem2021,deangelis2023}.
+
+Tampoco es necesario ejecutar todas las pruebas en cada commit. Las unitarias
+pueden ejecutarse continuamente; las de integración y contrato, antes de
+fusionar; las de humo, después del despliegue; y las de carga, antes de una
+entrega importante. Esta distribución evita que la retroalimentación sea
+innecesariamente lenta
+\cite{mishra2020,giamattei2024testing}.
+
+La propuesta tampoco plantea agregar herramientas solo por su popularidad.
+Prometheus, Grafana y las trazas distribuidas pueden mejorar el diagnóstico,
+pero también consumen recursos y necesitan mantenimiento. En el contexto
+académico de TiendaTech resulta más razonable comenzar con pruebas y registros
+útiles y ampliar la infraestructura cuando exista una necesidad demostrada
+\cite{giamattei2024monitoring,usman2022}.
+
+La principal limitación del artículo es que todavía no se ha realizado una
+campaña experimental completa. Las ecuaciones y métricas deberán alimentarse
+con resultados reales obtenidos durante la ejecución de las pruebas. Un trabajo
+posterior puede comparar varias versiones y comprobar si las puertas propuestas
+reducen los errores que llegan al despliegue.
+
+\section{Conclusiones}
+
+La calidad de una aplicación distribuida no depende únicamente del
+funcionamiento individual de sus servicios. En TiendaTech, los principales
+riesgos se concentran en la comunicación REST, la persistencia, la coordinación
+entre pedidos e inventario, el API Gateway y la validación JWT.
+
+La estrategia propuesta combina pruebas unitarias, de integración, contrato,
+seguridad, extremo a extremo y carga. ISO/IEC 25010 permite organizar las
+métricas, mientras que el modelo de riesgo ayuda a identificar los flujos que
+deben recibir mayor atención.
+
+GitHub Actions puede automatizar estos controles y evitar que un cambio avance
+cuando incumple una condición importante. Los registros correlacionados,
+métricas y trazas permiten complementar las pruebas después del despliegue.
+
+Para TiendaTech se recomienda una implementación gradual. Primero deben
+automatizarse los recorridos críticos, los contratos REST y las pruebas del
+gateway. Después pueden incorporarse pruebas de carga y herramientas de
+observabilidad. Esta decisión mantiene un equilibrio entre la calidad esperada,
+el esfuerzo del equipo y las necesidades reales del proyecto.
+
+\section*{Declaración de uso de inteligencia artificial}
+
+Se empleó una herramienta de inteligencia artificial como apoyo para organizar
+la información y revisar la redacción. El autor verificó las fuentes, los DOI,
+el contenido técnico y su correspondencia con el proyecto TiendaTech. La
+selección final de la información y la responsabilidad académica corresponden
+al autor.
+
+\printbibliography[title={Referencias}]
+
+\end{document}
